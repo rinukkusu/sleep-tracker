@@ -4,6 +4,12 @@ import type { Sleep } from './types';
 const H = 3600_000;
 const DAY = 24 * H;
 
+/**
+ * Waking up an hour earlier than usual moves the first nap only about half an
+ * hour. Keep in sync with SleepState.java (widget and reminder).
+ */
+const WAKE_SHIFT = 0.5;
+
 /** A finished sleep as plain numbers, oldest first. */
 export interface Span {
   s: number;
@@ -68,6 +74,20 @@ export interface Prediction {
 export interface TypicalWindow {
   ms: number;
   bedtime: boolean;
+  /** First nap only: usual wake-up time in minutes since midnight, see windowAfter */
+  wake: number | null;
+}
+
+/** Local time of day in minutes. */
+export function minuteOfDay(t: number): number {
+  const d = new Date(t);
+  return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+}
+
+/** Length of the wake window after waking up at that time. */
+export function windowAfter(w: TypicalWindow, wokeAt: number): number {
+  if (w.wake === null) return w.ms;
+  return w.ms + WAKE_SHIFT * (w.wake - minuteOfDay(wokeAt)) * 60_000;
 }
 
 /**
@@ -83,11 +103,16 @@ export function typicalWindows(spans: Span[], max = 6): (TypicalWindow | null)[]
   for (let pos = 0; pos < max; pos++) {
     let same = windows.filter((w) => w.pos === pos && w.t > last.e - 14 * DAY);
     if (same.length < 5) same = windows.filter((w) => w.pos === pos && w.t > last.e - 30 * DAY);
-    out.push(
-      same.length < 3
-        ? null
-        : { ms: median(same.map((w) => w.ms)), bedtime: same.filter((w) => w.toNight).length > same.length / 2 },
-    );
+    if (same.length < 3) {
+      out.push(null);
+      continue;
+    }
+    const bedtime = same.filter((w) => w.toNight).length > same.length / 2;
+    out.push({
+      ms: median(same.map((w) => w.ms)),
+      bedtime,
+      wake: pos === 0 && !bedtime ? median(same.map((w) => minuteOfDay(w.t - w.ms))) : null,
+    });
   }
   return out;
 }
@@ -99,7 +124,7 @@ export function wakePos(spans: Span[]): number {
   return pos;
 }
 
-/** Next sleep from the typical length of the same wake window of the day. */
+/** Next sleep from the typical length of the same wake window of the day, the first nap also from the wake-up time. */
 export function predictNext(spans: Span[]): Prediction | null {
   const last = spans[spans.length - 1];
   if (!last) return null;
@@ -113,5 +138,6 @@ export function predictNext(spans: Span[]): Prediction | null {
     if (l.length < 5) break;
     typical.push(median(l.map((x) => x.ms)));
   }
-  return { at: last.e + w.ms, bedtime: w.bedtime, pos, windowMs: w.ms, typical };
+  const windowMs = windowAfter(w, last.e);
+  return { at: last.e + windowMs, bedtime: w.bedtime, pos, windowMs, typical };
 }

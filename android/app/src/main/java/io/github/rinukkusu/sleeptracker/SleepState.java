@@ -31,6 +31,8 @@ final class SleepState {
     private static final String TAG = "SleepState";
     private static final String PREFS = "sleep_state";
     private static final MediaType JSON = MediaType.get("application/json");
+    /** Same as in src/lib/predict.ts: an hour earlier awake moves the first nap only half an hour. */
+    private static final double WAKE_SHIFT = 0.5;
     private static final ExecutorService executor = Executors.newSingleThreadExecutor();
     private static final OkHttpClient http = new OkHttpClient();
 
@@ -40,7 +42,7 @@ final class SleepState {
     long lastWake;
     /** Short wake-ups of the running sleep: [{start, end}] as ISO strings, end null while awake. */
     JSONArray runningPauses = new JSONArray();
-    /** Typical wake windows of the day by position [{ms, bedtime} | null], computed by the web app. */
+    /** Typical wake windows of the day by position [{ms, bedtime, wake} | null], computed by the web app. */
     JSONArray windows = new JSONArray();
     /** Naps since the night ended = which of those windows is running. */
     int wakePos;
@@ -81,7 +83,18 @@ final class SleepState {
     long nextAt() {
         if (isRunning() || lastWake <= 0) return 0;
         JSONObject w = windows.optJSONObject(wakePos);
-        return w != null ? lastWake + w.optLong("ms") : 0;
+        if (w == null) return 0;
+        long ms = w.optLong("ms");
+        // Only the first nap has a usual wake-up time (minutes since midnight).
+        return lastWake + (w.isNull("wake") ? ms : windowAfter(ms, w.optDouble("wake"), lastWake));
+    }
+
+    /** Length of the wake window after waking up at that time, see src/lib/predict.ts. */
+    static long windowAfter(long ms, double usualWake, long wokeAt) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(wokeAt);
+        double woke = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE) + c.get(Calendar.SECOND) / 60.0;
+        return ms + Math.round(WAKE_SHIFT * (usualWake - woke) * 60_000);
     }
 
     boolean nextIsBedtime() {

@@ -7,7 +7,7 @@ Läuft als PWA im Browser und als Android-App mit Widget und Live-Timer in der N
 - „Kurz wach“-Pausen: bleiben Teil desselben Schlafs und zählen nicht als Schlafzeit
 - Tagesbalken mit Liste der heutigen Einträge, Verlauf, Einträge nachtragen/bearbeiten/löschen
 - Statistik: Schlafmuster, Wochensummen, Nickerchen, Uhrzeiten, Wachphasen, Rekorde
-- Vorhersage des nächsten Schlafs anhand der typischen Wachphase (1., 2., 3. Wachphase des Tages)
+- Vorhersage des nächsten Schlafs anhand der typischen Wachphase (1., 2., 3. Wachphase des Tages); beim ersten Nickerchen zählt auch, ob sie früher oder später als sonst aufgewacht ist
 - Offline-fähig: Änderungen werden lokal gespeichert und synchronisiert, sobald wieder online
 - Realtime-Sync zwischen mehreren Handys
 
